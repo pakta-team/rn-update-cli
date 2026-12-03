@@ -12,18 +12,19 @@ cache.ts: Hermes base 缓存统计与显式清理命令，具体路径和回收�
 commands.ts: 惰性命令注册表，仅在调用时加载相应业务组，减少入口依赖与启动开销
 exports.ts: 包级公共 API 聚合出口，保持会话、应用、差分、Provider 与公开类型的导入契约
 install.ts: 校验依赖包参数后委托当前包管理器安装，拒绝 shell 元字符，不直接修改发布模型
-bundle.ts: bundle 命令编排入口，组合参数、应用选择、runner、PPK 和发布，不承担压缩或传输实现
+bundle.ts: bundle 命令编排入口，组合参数、应用选择、runner、PPK 和发布，不承担压缩或传输实现；保留 Hermes 的未指定、开启、关闭三种状态
 bundle-pack.ts: PPK 归档边界，复用 ZIP 压缩策略将已生成的 bundle 目录打包，不运行 Metro 或上传
 symbolicate.ts: 根据服务端版本 source map 将 bundle 栈映射回源码，兼容压缩归档与本地读取
-api.ts: 会话认证、旧服务兼容请求、独立 Go API 管理路径、CLI 会员权益与 Hermes base/渠道边界；上传统一代理、按分片大小限定期限、重试流重建和进度回滚，GCS 保持并行与旧服务整文件回退，standalone 保持串行 PUT、对象/会话定位及原始 ETag complete/失败 abort 语义
+api.ts: 会话认证、旧服务兼容请求、独立 Go API 管理路径、CLI 会员权益与 Hermes base/渠道边界；上传统一代理、按分片大小限定期限、重试流重建和进度回滚，GCS 保持并行与旧服务整文件回退，standalone 保持串行 PUT、对象/会话定位及原始 ETag complete/失败 abort 语义；网络失败显示原因链中的错误码，分片期限保留 UploadTimeoutError
 bin.ts: Pakta 进程入口，统一参数解析、会话恢复、动态命令分发、顶层错误输出与本地化过期构建提示；四个 parseApp/Apk/Ipa/Aab 命令跳过账号 worker、版本提示及自更新，使 stdout 只有 JSON；源码仓库中的 src 比 lib 新时立即拒绝执行并要求重建，防止旧编译产物写入旧发布模型
 app.ts: 应用选择/CRUD、渠道 CRUD 与缺失渠道幂等创建，持久化 appId/appKey；独立服务创建时把 downloadUrl 映射到 default 渠道 nativePackageUrl（遗留数字服务保持数字 appId 契约，独立服务支持 Go 服务生成的 UUIDv7），渠道命令输出统一走本地化资源
-bundle-runner.ts: 运行 Metro/Hermes bundle、选择和验证 Hermes base，并安全清理中间目录
+bundle-cli.ts: 从宿主解析 Expo、RN 或 Taro CLI。鸿蒙 Router 项目缺少 Expo Metro 时终止打包。
+bundle-runner.ts: 将鸿蒙平台传给 Expo Metro；由 RNOH 解析 Hermes，生成 PPK 中间文件。Expo OTA 不改写原生 rawfile。其余原生项目沿用各自的打包入口。
 native-package.ts: 原生包上传前的 ZIP 精简与差分条目规则，只保留 JS bundle 和资源基线
 diff.ts: 本地 HDiff 命令，将旧 PPK 或 Android/iOS/Harmony 原生基线与目标 PPK 转为补丁，复用 ZIP 内容比较与 Hermes 变换；普通发布不自动调用，生成后需另行上传登记
 package.ts: Android/iOS/Harmony 包解析、channel 自动创建/严格断言；上传/精简和渠道创建前先读取独立服务会员权益并按原始文件字节预检（Harmony .app 递归计数），随后把精简包 packageKey/downloadUrl、ZIP Range 元数据与 HBC 版本（纯 JS 为 0）绑定到原生版本（保留包内 channel），parse* 输出剔除 bundle 字节的 JSON，校验错误使用中英文资源
 versions.ts: 命令入口与旧版本绑定兼容，委托独立服务投放编排和版本查询操作（目标 rollout 优先于全局值，默认 100%），发布元数据上报 reportedBytecodeVersion
-provider.ts: 公共 CLIProviderImpl 入口，把 PublishOptions 的 targets、rollout、准确 Deployment ID 与其它发布参数完整转为命令上下文；消息与数据命令共用会话初始化/错误整形边界
+provider.ts: 公共 CLIProviderImpl 入口，把 PublishOptions 的 targets、rollout、准确 Deployment ID 与其它发布参数完整转为命令上下文；消息与数据命令共用会话初始化/错误整形边界；未指定 Hermes 时交给平台选择
 auto-update.ts: 后台自更新与包管理器检测，复用 fs-helpers 用户缓存路径、options 环境开关及 runtime 包管理器类型，保留原类型导出路径
 version-operations.ts: 旧版本查询、依赖变更提示、原生包绑定和数字服务版本选择，维持兼容 API
 standalone-publish.ts: full 制品上传为 immutable UpdatePackage，交互模式在上传后选择原生构建并可只登记不投放，显式目标按 targets.json 创建/复用独立 Deployment 后原子批量发布；准确 deployment ID 重试读取各目标 revision，仅以 expectedRevision 发送 CAS 前置条件而不发送 revision，每次只提交一个批次，重复执行复用同一目标集合的幂等键、透传冲突且不重复上传，dry-run 只读并输出同一 CAS 命令；另负责逐构建 pdiff 登记（渠道 code 精确优先、唯一大小写兼容）

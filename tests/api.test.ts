@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Bun 测试运行时与 ../src/api、../src/utils/runtime
- * [OUTPUT]: 验证 HTTP、会话、token 与错误整形
- * [POS]: tests 的行为回归边界，通过隔离夹具约束对应生产模块
+ * [INPUT]: 依赖 Bun 测试运行时和对应 CLI 入口。
+ * [OUTPUT]: 验证认证请求、签名脱敏和多地址连接错误码。
+ * [POS]: CLI 回归测试；不连接发布服务。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import {
@@ -227,6 +227,28 @@ describe('api.ts query API methods', () => {
     expect(error.cause).toBeInstanceOf(Error);
     expect(error.cause.cause).toBe(fetchError);
     expect(fetchError.cause).toBe(socketError);
+    expect(error.message).toContain('ECONNREFUSED');
+  });
+
+  test('shows individual DNS and socket codes without exposing nested URLs', async () => {
+    const first = Object.assign(
+      new Error('https://store.invalid/?sig=private'),
+      { code: 'ENOTFOUND' },
+    );
+    const second = Object.assign(new Error('socket'), {
+      code: 'UND_ERR_SOCKET',
+    });
+    const cause = new AggregateError([first, second]);
+    runtimeFetchSpy = spyOn(runtime, 'runtimeFetch').mockRejectedValue(
+      new TypeError('fetch failed', { cause }),
+    );
+    const failure = await get('/health?sig=private').then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(failure).toContain('ENOTFOUND');
+    expect(failure).toContain('UND_ERR_SOCKET');
+    expect(failure).not.toContain('sig=private');
   });
 
   test('query throws on 200 status with non-JSON body', async () => {

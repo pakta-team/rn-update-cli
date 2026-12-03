@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖运行时代理、共享流式上传传输、独立服务 multipart 会话协议、CLI 凭据与本地化文案
+ * [INPUT]: 依赖脱敏网络诊断、运行时代理、共享流式上传传输、独立服务 multipart 会话协议、CLI 凭据与本地化文案
  * [OUTPUT]: 对外提供认证请求、当前应用会员权益读取、按字节显示进度的对象上传、应用渠道（含创建）、原生包、不可变热更新包/投放策略与 Hermes base 查询 API
  * [POS]: CLI 传输边界，统一上传期限、重试流重建与进度回滚；standalone 保留对象定位、ETag 和 complete/abort 会话终局，不回退旧 /app 路由
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -15,6 +15,8 @@ import { credentialFileForService, pricingPageUrl } from './utils/constants';
 import type { HermesBaseServerRecord } from './utils/hermes-base';
 import { getBaseUrl, isStandaloneService } from './utils/http-helper';
 import { t } from './utils/i18n';
+import { createRequestError, networkError } from './utils/request-error';
+
 import {
   measureTcpLatency,
   proxyAgentFor,
@@ -29,6 +31,8 @@ import {
   type UploadRequest,
   type UploadResponse,
 } from './utils/upload-request';
+
+export { redactRequestUrl } from './utils/request-error';
 
 let session: Session | undefined;
 let savedSession: Session | undefined;
@@ -119,81 +123,6 @@ export const closeSession = () => {
   session = undefined;
 };
 
-/** Remove credentials, query signatures and fragments before logging a URL. */
-export function redactRequestUrl(requestUrl: string): string {
-  try {
-    const parsed = new URL(requestUrl);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}${
-      parsed.search ? '?<redacted>' : ''
-    }`;
-  } catch {
-    const secretStart = requestUrl.search(/[?#]/);
-    return secretStart < 0
-      ? requestUrl
-      : `${requestUrl.slice(0, secretStart)}?<redacted>`;
-  }
-}
-
-function createRequestError(
-  error: unknown,
-  requestUrl: string,
-  status?: number,
-) {
-  const message =
-    typeof error === 'string'
-      ? error
-      : error instanceof Error
-        ? error.message
-        : String(error);
-  const cause =
-    error instanceof Error || (typeof error === 'object' && error !== null)
-      ? error
-      : undefined;
-  const requestError = new Error(
-    `${message}\nURL: ${redactRequestUrl(requestUrl)}`,
-    cause === undefined ? undefined : { cause },
-  ) as Error & {
-    status?: number;
-  };
-  requestError.status = status;
-  return requestError;
-}
-
-const PROXY_ERROR_PATTERNS = [
-  'socket disconnected before secure TLS connection',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'CERT_HAS_EXPIRED',
-  'self signed certificate',
-  'proxy',
-  'ETIMEDOUT',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-];
-
-function isProxyRelatedError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  const parts: string[] = [];
-  let current = error;
-  while (current !== undefined && current !== null && !seen.has(current)) {
-    seen.add(current);
-    if (current instanceof Error) {
-      const code = (current as NodeJS.ErrnoException).code;
-      parts.push(`${current.name} ${code ?? ''} ${current.message}`);
-    } else {
-      parts.push(String(current));
-    }
-    current =
-      typeof current === 'object'
-        ? (current as { cause?: unknown }).cause
-        : undefined;
-  }
-  const lower = parts.join('\n').toLowerCase();
-  return PROXY_ERROR_PATTERNS.some((p) => lower.includes(p.toLowerCase()));
-}
-
 async function query(url: string, options: RuntimeRequestInit) {
   const baseUrl = await getBaseUrl();
   const fullUrl = `${baseUrl}${url}`;
@@ -201,14 +130,7 @@ async function query(url: string, options: RuntimeRequestInit) {
   try {
     resp = await runtimeFetch(fullUrl, options);
   } catch (error) {
-    const baseError = createRequestError(error, fullUrl);
-    if (isProxyRelatedError(error)) {
-      throw new Error(
-        `${baseError.message}\n\n${t('proxyNetworkError')}\n${t('proxyNetworkErrorTips')}`,
-        { cause: baseError },
-      );
-    }
-    throw baseError;
+    throw networkError(error, fullUrl);
   }
   const text = await resp.text();
   let json: any;
@@ -544,17 +466,6 @@ export async function uploadFile(
   // progress/form-data are only needed here; keep them off the startup path
   const bar = createUploadProgressBar(fileSize);
 
-  const rethrowUploadError = (error: unknown): never => {
-    const baseError = createRequestError(error, realUrl);
-    if (isProxyRelatedError(error)) {
-      throw new Error(
-        `${baseError.message}\n\n${t('proxyNetworkError')}\n${t('proxyNetworkErrorTips')}`,
-        { cause: baseError },
-      );
-    }
-    throw baseError;
-  };
-
   // 自托管节点的 s3 直传:服务端下发预签名 PUT,字节直达用户的对象存储
   if (resp.method === 'PUT') {
     let putRes: UploadResponse;
@@ -569,7 +480,7 @@ export async function uploadFile(
         },
       }));
     } catch (error) {
-      return rethrowUploadError(error);
+      throw networkError(error, realUrl);
     }
     if (putRes.status > 299) {
       throw createRequestError(
@@ -596,7 +507,7 @@ export async function uploadFile(
       if (error instanceof ChunkRejectedError) {
         throw createRequestError(error.message, realUrl);
       }
-      return rethrowUploadError(error);
+      throw networkError(error, realUrl);
     }
     await post('/upload/complete', {
       key: resp.chunked.key,
@@ -615,7 +526,7 @@ export async function uploadFile(
       postForm(formData, fileSize),
     );
   } catch (error) {
-    return rethrowUploadError(error);
+    throw networkError(error, realUrl);
   }
 
   if (res.status > 299) {
@@ -696,7 +607,10 @@ async function uploadMultipartFile(fn: string, appId?: string | number) {
           headers: { 'content-length': String(length) },
         }),
         { start, end: start + length, retries: UPLOAD_MAX_RETRIES },
-      );
+      ).catch((error: unknown) => {
+        if (error instanceof UploadTimeoutError) throw error;
+        throw networkError(error, part.url);
+      });
       if (response.status < 200 || response.status > 299) {
         throw new Error(
           t('objectStorageUploadFailed', { status: response.status }),

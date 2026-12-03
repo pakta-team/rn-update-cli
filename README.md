@@ -56,6 +56,8 @@ pakta publish .pakta/output/android.ppk --platform android --name fix-001 --chan
 
 Replace `default` and `1.0.0` with your registered channel and native version. Add `--expo` when bundling Expo apps. **Omitting `--rollout` defaults to 100%.**
 
+For Expo Harmony, run `pakta bundle --platform harmony --expo`. Expo resolves the project entry and builds the Router routes; use `--entryFile` only to override that entry. Pakta uses the RNOH Hermes compiler and leaves the embedded native bundle untouched.
+
 <details>
 <summary><strong>Publishing behavior and channel rules</strong></summary>
 

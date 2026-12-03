@@ -1,15 +1,15 @@
 /**
- * [INPUT]: 依赖 Node 子进程、React Native bundle、Hermes 编译器、安全临时目录校验与超时策略
+ * [INPUT]: 依赖宿主 CLI 选择、Expo Harmony Metro 环境、React Native bundle、Hermes 编译器、安全临时目录校验与超时策略
  * [OUTPUT]: 对外提供 bundle 执行、Hermes base 编译与等价结果、Sourcemap 上传参数和中间目录安全断言
  * [POS]: CLI 原生打包编排层，连接 Metro/Hermes 与 ppk 制品生成，不负责 HTTP 发布
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { spawn } from 'child_process';
-import { satisfies } from 'compare-versions';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { getHermesBase } from './api';
+import { type BundleCliOptions, selectBundleCli } from './bundle-cli';
 import { getDepVersion } from './utils/dep-versions';
 import {
   emptyDirSync,
@@ -36,18 +36,18 @@ import {
   spawnJavaScriptSync,
 } from './utils/runtime';
 
-const g2js = require('gradle-to-js/lib/parser');
+export {
+  type BundleCliOptions,
+  hasProjectDependency,
+  resolveExpoCli,
+} from './bundle-cli';
 
-export interface BundleCliOptions {
-  taro?: boolean;
-  expo?: boolean;
-  rncli?: boolean;
-}
+const g2js = require('gradle-to-js/lib/parser');
 
 export interface RunBundleCommandOptions {
   bundleName: string;
   dev: string;
-  entryFile: string;
+  entryFile?: string;
   outputFolder: string;
   platform: string;
   sourcemapOutput: string;
@@ -100,22 +100,10 @@ interface GradleConfig {
   enableHermes?: boolean;
 }
 
-const dependencyFields = [
-  'dependencies',
-  'devDependencies',
-  'peerDependencies',
-  'optionalDependencies',
-] as const;
-
 type SyncProcessResult = {
   status: number | null;
   signal: NodeJS.Signals | null;
   error?: Error;
-};
-
-type ResolvedExpoCli = {
-  cliPath: string;
-  usingExpo: boolean;
 };
 
 type SentryUploadArtifacts = {
@@ -152,78 +140,6 @@ type SentryUploadMode =
       dist?: string;
     };
 
-export function hasProjectDependency(
-  dependencyName: string,
-  projectRoot = process.cwd(),
-): boolean {
-  try {
-    const packageJson = JSON.parse(
-      fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
-    ) as Record<string, unknown>;
-
-    return dependencyFields.some((field) => {
-      const dependencies = packageJson[field];
-      if (typeof dependencies !== 'object' || dependencies === null) {
-        return false;
-      }
-      return dependencyName in dependencies;
-    });
-  } catch {
-    return false;
-  }
-}
-
-export function resolveExpoCli(projectRoot = process.cwd()): ResolvedExpoCli {
-  if (!hasProjectDependency('expo', projectRoot)) {
-    return {
-      cliPath: '',
-      usingExpo: false,
-    };
-  }
-
-  try {
-    const searchPaths = [projectRoot];
-
-    try {
-      const expoPackageJsonPath = require.resolve('expo/package.json', {
-        paths: [projectRoot],
-      });
-      searchPaths.push(path.dirname(expoPackageJsonPath));
-    } catch {
-      // expo 包不存在，忽略
-    }
-
-    const cliPath = require.resolve('@expo/cli', {
-      paths: searchPaths,
-    });
-    const expoCliVersion = JSON.parse(
-      fs.readFileSync(
-        require.resolve('@expo/cli/package.json', {
-          paths: searchPaths,
-        }),
-        'utf8',
-      ),
-    ).version;
-
-    if (!satisfies(expoCliVersion, '>= 0.10.17')) {
-      return {
-        cliPath: '',
-        usingExpo: false,
-      };
-    }
-
-    return {
-      cliPath,
-      usingExpo: true,
-    };
-  } catch {
-    return {
-      cliPath: '',
-      usingExpo: false,
-    };
-  }
-}
-
 export async function runReactNativeBundleCommand({
   bundleName,
   dev,
@@ -253,54 +169,11 @@ export async function runReactNativeBundleCommand({
     reactNativeBundleArgs.push(...envArgs.trim().split(/\s+/));
   }
 
+  const { cliPath, usingExpo } = selectBundleCli(cli, platform);
+  const expoHarmony = usingExpo && platform === 'harmony';
+
   outputFolder = assertSafeToEmpty(outputFolder);
   emptyDirSync(outputFolder);
-
-  let cliPath = '';
-  let usingExpo = false;
-
-  const getExpoCli = () => {
-    const resolvedExpoCli = resolveExpoCli();
-    cliPath = resolvedExpoCli.cliPath;
-    usingExpo = resolvedExpoCli.usingExpo;
-  };
-
-  const getRnCli = () => {
-    try {
-      cliPath = require.resolve('react-native/local-cli/cli.js', {
-        paths: [process.cwd()],
-      });
-    } catch {
-      cliPath = require.resolve('@react-native-community/cli/build/bin.js', {
-        paths: [process.cwd()],
-      });
-    }
-  };
-
-  const getTaroCli = () => {
-    try {
-      cliPath = require.resolve('@tarojs/cli/bin/taro', {
-        paths: [process.cwd()],
-      });
-    } catch {
-      // fallback 到 RN CLI
-    }
-  };
-
-  if (cli.expo) {
-    getExpoCli();
-  } else if (cli.taro) {
-    getTaroCli();
-  } else if (cli.rncli) {
-    getRnCli();
-  }
-
-  if (!cliPath) {
-    getExpoCli();
-    if (!usingExpo) {
-      getRnCli();
-    }
-  }
 
   if (isSentry) {
     // optional only on harmony
@@ -339,7 +212,7 @@ export async function runReactNativeBundleCommand({
     path.join(outputFolder, bundleName),
   );
 
-  if (platform !== 'harmony') {
+  if (platform !== 'harmony' || expoHarmony) {
     reactNativeBundleArgs.push('--platform', platform);
     if (resetCache) reactNativeBundleArgs.push('--reset-cache');
   }
@@ -347,7 +220,17 @@ export async function runReactNativeBundleCommand({
   if (cli.taro) {
     reactNativeBundleArgs.push('--type', 'rn');
   } else {
-    reactNativeBundleArgs.push('--dev', dev, '--entry-file', entryFile);
+    reactNativeBundleArgs.push('--dev', dev);
+    if (entryFile || !expoHarmony)
+      reactNativeBundleArgs.push('--entry-file', entryFile || 'index.js');
+    if (expoHarmony && forceHermes) {
+      reactNativeBundleArgs.push(
+        '--minify',
+        'false',
+        '--unstable-transform-profile',
+        'hermes-stable',
+      );
+    }
   }
 
   if (sourcemapOutput) {
@@ -367,7 +250,24 @@ export async function runReactNativeBundleCommand({
   );
 
   const jsRuntime = getJavaScriptRuntime();
-  const reactNativeBundleProcess = spawnJavaScript(reactNativeBundleArgs);
+  // Expo 的 Metro 配置和 Babel 预设都在子进程内按目标平台加载。
+  const metroEnv = expoHarmony
+    ? {
+        ...process.env,
+        EXPO_METRO_TARGET: 'harmony',
+        ...(forceHermes && { HERMES_V1_ENABLED: 'true' }),
+      }
+    : undefined;
+  const hermesCommand =
+    expoHarmony && hermesEnabled
+      ? resolveHermesCommand(
+          process.cwd(),
+          '@react-native-oh/react-native-harmony',
+        )
+      : undefined;
+  const reactNativeBundleProcess = spawnJavaScript(reactNativeBundleArgs, {
+    env: metroEnv,
+  });
   console.log(
     `Running bundle command: ${jsRuntime} ${reactNativeBundleArgs.join(' ')}`,
   );
@@ -375,7 +275,7 @@ export async function runReactNativeBundleCommand({
   // HBC version probe) now overlaps it instead of delaying its start.
   const pendingBase =
     hermesEnabled && hermesBase
-      ? startHermesBaseSelection(hermesBase)
+      ? startHermesBaseSelection(hermesBase, hermesCommand)
       : undefined;
 
   let hermesResult: HermesCompileResult | null = null;
@@ -405,10 +305,12 @@ export async function runReactNativeBundleCommand({
             shouldCleanSourcemap: !isSentry,
             baseRequest: hermesBase,
             pendingBase,
+            hermesCommand,
           });
         }
 
-        if (platform === 'harmony') {
+        // Expo 管理内置包；OTA 不应改写下次原生构建的 rawfile。
+        if (platform === 'harmony' && !expoHarmony) {
           const harmonyRawAssetsPath =
             'harmony/entry/src/main/resources/rawfile/assets';
           ensureDirSync(harmonyRawAssetsPath);
@@ -769,7 +671,10 @@ function normalizeString(value: string | undefined): string | undefined {
   return normalized ? normalized : undefined;
 }
 
-export function resolveHermesCommand(projectRoot = process.cwd()): string {
+export function resolveHermesCommand(
+  projectRoot = process.cwd(),
+  runtimePackage = 'react-native',
+): string {
   const osBin = getHermesOSBin();
   if (!osBin) {
     throw new Error(
@@ -780,10 +685,16 @@ export function resolveHermesCommand(projectRoot = process.cwd()): string {
   const executableName = getHermesExecutableName();
   const candidates: string[] = [];
 
+  let compilerRoot = projectRoot;
   try {
-    const rnDir = dirnameOfPackage('react-native/package.json', projectRoot);
+    const rnDir = dirnameOfPackage(
+      `${runtimePackage}/package.json`,
+      projectRoot,
+    );
+    if (runtimePackage !== 'react-native') compilerRoot = rnDir;
     candidates.push(path.join(rnDir, 'sdks', 'hermesc', osBin, executableName));
-  } catch {
+  } catch (error) {
+    if (runtimePackage !== 'react-native') throw error;
     // react-native is required for normal RN projects; keep looking so the
     // final error can include all candidates we were able to infer.
   }
@@ -791,7 +702,7 @@ export function resolveHermesCommand(projectRoot = process.cwd()): string {
   try {
     const hermesCompilerDir = dirnameOfPackage(
       'hermes-compiler/package.json',
-      projectRoot,
+      compilerRoot,
     );
     candidates.push(
       path.join(hermesCompilerDir, 'hermesc', osBin, executableName),
@@ -803,7 +714,7 @@ export function resolveHermesCommand(projectRoot = process.cwd()): string {
   try {
     const hermesEngineDir = dirnameOfPackage(
       'hermes-engine/package.json',
-      projectRoot,
+      compilerRoot,
     );
     candidates.push(
       path.join(hermesEngineDir, osBin, executableName),
@@ -1316,11 +1227,12 @@ export function hermesBaseDumpPaths(
  */
 export function startHermesBaseSelection(
   request: HermesBaseRequest,
+  compiler?: string,
 ): Promise<HermesBaseSelectionResult> {
   return (async () => {
     let hermesCommand: string;
     try {
-      hermesCommand = resolveHermesCommand();
+      hermesCommand = compiler ?? resolveHermesCommand();
     } catch {
       return {
         base: null,

@@ -2,6 +2,8 @@
 
 TypeScript 7 + Bun + Node.js >=18.17.0 + Biome 2 + yauzl/yazl + Hermes
 
+鸿蒙 Expo 打包沿用项目入口及 RNOH 编译器。Router 依赖 Expo Metro。显式关闭 Hermes 时输出 JS。
+
 <directory>
 src/ - CLI 命令、公共 API、账号与服务端适配（2 子目录: locales、utils）
 scripts/ - 跨平台构建、版本准备、离线烟雾与 Hermes 回归编排

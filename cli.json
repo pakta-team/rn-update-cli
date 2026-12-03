@@ -337,7 +337,7 @@
           "hasValue": true
         },
         "entryFile": {
-          "default": "index.js",
+          "description": "Entry file (Expo Harmony uses the project entry; otherwise index.js).",
           "hasValue": true
         },
         "intermediaDir": {
@@ -361,7 +361,7 @@
           "default": false
         },
         "hermes": {
-          "default": false
+          "description": "Force Hermes. Harmony defaults to Hermes; use --no-hermes for JavaScript."
         },
         "hermesBase": {
           "default": "auto",

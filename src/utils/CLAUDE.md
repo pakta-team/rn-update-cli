@@ -14,9 +14,10 @@ dep-versions.ts: 按 cwd 惰性读取并缓存项目直接依赖版本，供版�
 git.ts: 通过无 shell 的 Git 子进程只读提取提交与 origin，供发布元数据使用
 i18n.ts: 按显式环境、POSIX locale、系统 locale 选择中英文资源，统一 CLI 文案翻译
 options.ts: 统一环境开关及布尔、字符串、可选字符串和逗号列表参数读取，不承载业务决策
+request-error.ts: 移除请求地址中的凭据和查询参数。遍历 cause 与聚合错误，向用户显示系统错误码
 runtime.ts: 统一 Node/Bun 运行时、包管理器、代理感知请求及子进程启动，供上传与构建复用
 slim-sourcemap.ts: 规范化项目内源路径并裁减依赖内联源码，提供 gzip 归档和透明解包；无法安全精简时保留原 map
-index.ts: APK/AAB/IPA/Harmony 元数据读取及 bundleHash 计算，buildTime 保持不透明字符串并读取固定 channel
+index.ts: APK/AAB/IPA/Harmony 元数据读取及 bundleHash 计算，buildTime 保持不透明字符串并读取固定 channel；零标记指示调试包，缺失则提示检查集成。版本缓存命中时在首行显示提示
 app-info-parser/: 原生归档格式边界，提供 ZIP 扫描、APK manifest/资源引用、IPA plist、AAB 转 APK 与 binary XML 解码，不再导出旧 Parser 类或图标链
 constants.ts: 品牌常量、当前 API 服务端点、Pakta 前端价格页、服务地址哈希凭据路径
 http-helper.ts: 独立服务判定、测试用健康探测与 URL 解析

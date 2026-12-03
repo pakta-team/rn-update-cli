@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ZIP/APK/AAB/IPA/Harmony 解析器和摘要计算
  * [OUTPUT]: 对外提供原生包版本、channel、bundleHash 与 opaque buildTime 读取器
- * [POS]: CLI 构建身份解析层，永不把原生构建标识转换成数字
+ * [POS]: CLI 构建身份解析层，保留非零标识原文；零标记提示改用 Release 构建
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import chalk from 'chalk';
@@ -166,9 +166,8 @@ function requireBundle(
 /** 构建标识按不透明字符串保存：第 3 方原生包不得被转换成数字而丢失精度。 */
 function requireBuildTime(value: unknown): string {
   const buildTime = value === undefined || value === null ? '' : String(value);
-  if (!buildTime || buildTime === '0') {
-    throw new Error(t('buildTimeNotFound'));
-  }
+  if (buildTime === '0') throw new Error(t('buildTimeIsDebug'));
+  if (!buildTime) throw new Error(t('buildTimeNotFound'));
   return buildTime;
 }
 
@@ -389,10 +388,6 @@ export async function getAabInfo(fn: string) {
     }
   }
 
-  if (!buildTime || buildTime === '0') {
-    throw new Error(t('buildTimeNotFound'));
-  }
-
   // The JS bundle lives in the base module; these are the same bytes the
   // extracted APK carries (extractApk copies entries verbatim), so the hash
   // matches what uploadAab ends up registering via getApkInfo. Lenient on
@@ -409,7 +404,7 @@ export async function getAabInfo(fn: string) {
 
   return {
     versionName,
-    buildTime,
+    buildTime: requireBuildTime(buildTime),
     ...(bundleHash ? { bundleHash } : {}),
     ...appCredential,
     channel,
@@ -553,6 +548,12 @@ export async function printVersionCommand({
   });
   if (wait) {
     await check;
+  } else if (!standalone) {
+    // 缓存命中时首行显示最新版本；冷缓存不阻塞命令。
+    await Promise.race([
+      check,
+      new Promise<void>((done) => setImmediate(done)),
+    ]);
   }
   const [latestCliVersion, latestRnuVersion] = latest ?? [];
 
@@ -586,7 +587,7 @@ export async function printVersionCommand({
     console.log(t('rnuVersionNotFound'));
   }
 
-  let hinted = wait; // inline tags already shown
+  let hinted = latest !== undefined;
   const printHints = () => {
     if (hinted || !latest) {
       return;

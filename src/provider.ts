@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 CLI 命令编排器、会话初始化与公共 PublishOptions
  * [OUTPUT]: 对外提供 CLIProviderImpl 的 bundle/publish/upload 等程序化命令入口，并完整传递独立投放参数
- * [POS]: CLI 公共 SDK 边界；把调用方参数转换为命令上下文，不直接承担 HTTP 或发布事务
+ * [POS]: CLI 公共 SDK 边界；把调用方参数转换为命令上下文，入口与 Hermes 均保留平台默认值
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { getSession, loadSession } from './api';
@@ -88,7 +88,7 @@ export class CLIProviderImpl implements CLIProvider {
           dev: options.dev || false,
           platform: options.platform,
           bundleName: options.bundleName || 'index.bundlejs',
-          entryFile: options.entryFile || 'index.js',
+          entryFile: options.entryFile,
           output: options.output || DEFAULT_BUNDLE_OUTPUT,
           'no-interactive': true,
           // on by default like the CLI: archived with the version for symbolicate
@@ -96,7 +96,7 @@ export class CLIProviderImpl implements CLIProvider {
           taro: options.taro || false,
           expo: options.expo || false,
           rncli: options.rncli || false,
-          hermes: options.hermes || false,
+          ...(options.hermes !== undefined && { hermes: options.hermes }),
           hermesBase: options.hermesBase || 'auto',
           verifyHermesBase: options.verifyHermesBase ?? true,
           resetCache: options.resetCache ?? true,

@@ -51,8 +51,12 @@ export default {
   apkUploadSuccess:
     '已成功上传apk原生包（id: {{id}}, version: {{version}}, buildTime: {{buildTime}}）',
   boundTo: ', 已绑定：{{name}} ({{id}})',
+  buildTimeIsDebug:
+    '此包的编译时间戳为 0，说明它是 debug 构建。请用 release 构建打包后再上传。',
   buildTimeNotFound:
     '无法获取此包的编译时间戳。请更新 `rn-update` 到最新版本后重新打包上传。',
+  expoHarmonyRouterRequiresExpo:
+    'Expo Harmony Router 需要 Expo Metro。请安装项目本地的 Expo CLI，移除 --rncli 或使用 --expo。',
   bundleCommandError: '"react-native bundle" 命令退出，代码为 {{code}}。',
   bundleNotFound:
     '找不到 bundle 文件。请确保此 {{packageType}} 为 release 版本，且 bundle 文件名为默认的 `{{entryFile}}`',
@@ -209,9 +213,9 @@ export default {
     '请指定要安装的包，例如 "{{scriptName}} install node-hdiffpatch"',
   installFailed: '安装 {{packages}} 失败: {{error}}',
   proxyNetworkError:
-    '网络连接异常，可能是代理/VPN 导致。请尝试关闭代理后重试。',
+    '网络连接异常，可能是 DNS、代理/VPN 或证书问题导致。请尝试关闭代理后重试。',
   proxyNetworkErrorTips:
-    '常见解决方法：\n1. 关闭系统代理或 VPN\n2. 检查 HTTP_PROXY / HTTPS_PROXY 环境变量\n3. 检查 .npmrc 中的 proxy 配置',
+    '常见解决方法：\n1. 关闭系统代理或 VPN（或将本服务的域名设为直连）\n2. 检查 HTTP_PROXY / HTTPS_PROXY 环境变量\n3. 检查 .npmrc 中的 proxy 配置\n4. 公司网络会替换 HTTPS 证书时，用 NODE_EXTRA_CA_CERTS 指定公司根证书',
   invalidId: '无效的 id：{{id}}',
   outputPathRequired: '必须指定输出路径。',
   unsupportedFileType: '不支持的文件类型：{{fileType}}',

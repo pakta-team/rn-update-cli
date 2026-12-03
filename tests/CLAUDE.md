@@ -5,18 +5,18 @@
 
 account.test.ts: 缓存账号即时展示、后台刷新去重与失败隔离、凭据散列隔离和本地时钟续费窗口边界
 add-gitignore.test.ts: 凭据与构建目录忽略规则
-api.test.ts: HTTP、会话、token 与错误整形
+api.test.ts: HTTP、会话、token 与错误整形；检查嵌套网络错误码与预签名地址脱敏
 upload-progress.test.ts: standalone multipart 经共享传输发送流式请求体与按字节累计上传进度
 app-info-zip.test.ts: 共享真实 ZIP/二进制 XML 夹具，锁定原生包元信息、bundle 精确条目、嵌套 HAP 和 plist 解析
 app.test.ts: 应用选择、渠道命令、缺失渠道自动创建、standalone UUIDv7 与创建原生回退地址映射
 auto-update.test.ts: CLI 自更新判定
-bundle-options.test.ts: bundle 参数归一化
+bundle-options.test.ts: bundle 参数归一化；区分鸿蒙 Hermes 的默认值与显式关闭
 bundle-pack.test.ts: PPK 打包内容、压缩策略及输出目标不可写时及时拒绝且保留原目录
-bundle-runner.test.ts: Metro/Hermes 编排
+bundle-runner.test.ts: 检查鸿蒙 Metro 子进程的平台、入口与环境，拒绝 Router 降级；分离 RNOH 与手机端 Hermes 编译器
 check-lockfile.test.ts: 包管理器锁文件识别
 check-plugin.test.ts: Sentry 缺省、单/双平台配置检测，锁定 bundle 参数与单次本地化日志
 cli-e2e.test.ts: CLI 真实进程入口，已登录/已缓存账号时以真实 APK binary XML、AAB protobuf、IPA plist、Harmony ZIP 验证四个 parse* stdout 可直接 JSON.parse 且零网络，对照常规命令保留账号/版本；另覆盖英文提示、认证失败与完整接收请求体的上传/发布伪服务
-cli-options.test.ts: 参数白名单与解析
+cli-options.test.ts: 用真实参数解析器检查自定义入口与省略入口，以及 Sentry 参数
 command-handlers.test.ts: 命令处理器映射
 command-result.test.ts: 命令结果协议
 commands.test.ts: 命令分组与调度
@@ -51,7 +51,7 @@ native-package.test.ts: 原生包精简与重打包（保留 resources.arsc 基�
 non-interactive.test.ts: CI 非交互模式
 options.test.ts: 布尔/字符串/可选值/重复与逗号列表的纯函数归一化及缺省边界
 package-optimization.test.ts: 模拟包列表与 TTY 输入，验证 choosePackage 有效 ID 返回与无效 ID 后继续提示；不证明真实网络或请求次数优化
-package.test.ts: buildTime 空白/非有限值原样字符串化、parseApp/Apk/Ipa/Aab JSON 剔除 bundle 字节、standalone 原生制品绑定、缺失渠道自动创建、精确重复短路与同版本换 JS 拒绝
+package.test.ts: buildTime 空白/非有限值原样字符串化、parseApp/Apk/Ipa/Aab JSON 剔除 bundle 字节、standalone 原生制品绑定、缺失渠道自动创建、精确重复短路与同版本换 JS 拒绝；用鸿蒙归档区分零时间戳与元数据缺失
 provider.test.ts: Provider API 映射
 resource-finder.test.ts: 构造真实 resources.arsc 验证 UTF-8/UTF-16、整数/引用条目与非法/截断输入拒绝
 runtime.test.ts: Node/Bun 请求与进程运行时

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Bun 测试运行时与 ../src/bundle-runner
- * [OUTPUT]: 验证 Metro/Hermes 编排
- * [POS]: tests 的行为回归边界，通过隔离夹具约束对应生产模块
+ * [INPUT]: 使用临时宿主、模拟 CLI 和本地子进程。
+ * [OUTPUT]: 验证 Metro 的平台、入口和 Hermes 编译器来源。
+ * [POS]: 打包回归边界；不访问发布服务。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
@@ -20,6 +20,7 @@ import {
   resolveExpoCli,
   resolveHermesCommand,
   resolveSentryUploadMode,
+  runReactNativeBundleCommand,
   summarizeHermescStderr,
 } from '../src/bundle-runner';
 
@@ -132,6 +133,48 @@ describe('resolveExpoCli edge cases', () => {
     }
   });
 
+  test('Expo Harmony passes the platform to Metro and leaves the native bundle alone', async () => {
+    writeJson(path.join(tempRoot, 'package.json'), {
+      main: 'custom.js',
+      dependencies: { expo: '*', 'expo-router': '*' },
+    });
+    const fake = path.join(tempRoot, 'node_modules/@expo/cli');
+    writeJson(path.join(fake, 'package.json'), {
+      main: 'index.js',
+      version: '55.0.0',
+    });
+    _writeFile(
+      path.join(fake, 'index.js'),
+      `
+      const fs = require('fs');
+      const args = process.argv.slice(2);
+      if (args[0] !== 'export:embed' || args[args.indexOf('--platform')+1] !== 'harmony' ||
+          process.env.EXPO_METRO_TARGET !== 'harmony' || args.includes('--entry-file')) process.exit(2);
+      fs.writeFileSync(args[args.indexOf('--bundle-output')+1], 'Expo project entry');
+    `,
+    );
+    process.chdir(tempRoot);
+    const outputFolder = path.join(tempRoot, 'ota');
+    const args = {
+      platform: 'harmony',
+      outputFolder,
+      dev: 'false',
+      bundleName: 'bundle.harmony.js',
+      sourcemapOutput: '',
+      forceHermes: false,
+      isSentry: false,
+    };
+    await runReactNativeBundleCommand({ ...args, cli: {} });
+    expect(
+      fs.readFileSync(path.join(outputFolder, args.bundleName), 'utf8'),
+    ).toBe('Expo project entry');
+    expect(fs.existsSync(path.join(tempRoot, 'harmony'))).toBe(false);
+    await expect(
+      runReactNativeBundleCommand({ ...args, cli: { rncli: true } }),
+    ).rejects.toThrow(/Expo Metro/);
+    expect(fs.existsSync(path.join(outputFolder, args.bundleName))).toBe(true);
+  });
+
   test('returns empty when no package.json exists', () => {
     const resolved = resolveExpoCli(tempRoot);
     expect(resolved).toEqual({ cliPath: '', usingExpo: false });
@@ -159,6 +202,32 @@ describe('resolveHermesCommand', () => {
     if (tempRoot && fs.existsSync(tempRoot)) {
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
+  });
+
+  test('uses the RNOH compiler even when mobile RN ships a different hermesc', () => {
+    const runtime = '@react-native-oh/react-native-harmony';
+    const rnoh = path.join(tempRoot, 'node_modules', runtime);
+    writeJson(path.join(rnoh, 'package.json'), { name: runtime });
+    const compiler = path.join(rnoh, 'node_modules/hermes-compiler');
+    writeJson(path.join(compiler, 'package.json'), { name: 'hermes-compiler' });
+    const expected = path.join(
+      compiler,
+      'hermesc',
+      hermesOSBin(),
+      hermesExecutableName(),
+    );
+    _writeFile(expected);
+    const rn = path.join(tempRoot, 'node_modules/react-native');
+    writeJson(path.join(rn, 'package.json'), { name: 'react-native' });
+    const mobile = path.join(
+      rn,
+      'sdks/hermesc',
+      hermesOSBin(),
+      hermesExecutableName(),
+    );
+    _writeFile(mobile);
+    expect(resolveHermesCommand(tempRoot)).toBe(mobile);
+    expect(resolveHermesCommand(tempRoot, runtime)).toBe(expected);
   });
 
   test('resolves hermes-compiler path used by React Native 0.85', () => {

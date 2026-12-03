@@ -58,6 +58,8 @@ pakta publish .pakta/output/android.ppk --platform android --name fix-001 --chan
 
 将 `default` 和 `1.0.0` 替换为已登记的渠道、原生版本；Expo 打包添加 `--expo`。**省略 `--rollout` 默认全量投放。**
 
+Expo 鸿蒙项目使用 `pakta bundle --platform harmony --expo`。Expo 读取项目入口并收集 Router 路由；只有需要覆盖入口时才传 `--entryFile`。Pakta 使用 RNOH 的 Hermes 编译器，生成热更新包时不改写原生内置包。
+
 <details>
 <summary><strong>发布行为与渠道规则</strong></summary>
 

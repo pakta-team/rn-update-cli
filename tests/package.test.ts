@@ -307,6 +307,30 @@ describe('packageCommands native upload', () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
+  test('reports a debug build when the build timestamp is 0', async () => {
+    const appPath = path.join(tempRoot, 'debug.app');
+    await createZip(appPath, {
+      'resources/rawfile/bundle.harmony.js': 'console.log("hi");',
+      'resources/rawfile/meta.json': JSON.stringify({
+        versionName: '1.2.3',
+        pakta_build_time: '0',
+      }),
+    });
+
+    await expect(utils.getAppInfo(appPath)).rejects.toThrow(/debug/);
+  });
+
+  test('reports a missing build timestamp when meta.json is absent', async () => {
+    const appPath = path.join(tempRoot, 'nometa.app');
+    await createZip(appPath, {
+      'resources/rawfile/bundle.harmony.js': 'console.log("hi");',
+    });
+
+    const error = await utils.getAppInfo(appPath).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/cannot get the build timestamp/i);
+  });
+
   test('uploads the temporary slim package and removes it afterwards', async () => {
     const source = path.join(tempRoot, 'source.apk');
     await createZip(source, {

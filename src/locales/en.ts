@@ -54,8 +54,12 @@ export default {
   apkUploadSuccess:
     'Successfully uploaded APK native package (id: {{id}}, version: {{version}}, buildTime: {{buildTime}})',
   boundTo: ', bound to: {{name}} ({{id}})',
+  buildTimeIsDebug:
+    'The build timestamp of this package is 0, which means it is a debug build. Please build it in release mode and upload again.',
   buildTimeNotFound:
     'Cannot get the build timestamp of this package. Please update `rn-update` to the latest version and re-package and upload.',
+  expoHarmonyRouterRequiresExpo:
+    'Expo Harmony Router needs Expo Metro. Install the project-local Expo CLI and bundle without --rncli (or use --expo).',
   bundleCommandError:
     '"react-native bundle" command exited with code {{code}}.',
   bundleNotFound:
@@ -229,9 +233,9 @@ This can reduce the risk of inconsistent dependencies and supply chain attacks.
     'Please specify the package to install, e.g. "{{scriptName}} install node-hdiffpatch"',
   installFailed: 'Failed to install {{packages}}: {{error}}',
   proxyNetworkError:
-    'Network error — likely caused by a proxy/VPN. Please try disabling your proxy and retry.',
+    'Network error — likely caused by DNS, a proxy/VPN or a certificate problem. Please try disabling your proxy and retry.',
   proxyNetworkErrorTips:
-    'Common fixes:\n1. Disable system proxy or VPN\n2. Check HTTP_PROXY / HTTPS_PROXY environment variables\n3. Check proxy settings in .npmrc',
+    "Common fixes:\n1. Disable system proxy or VPN (or let this service's domains bypass it)\n2. Check HTTP_PROXY / HTTPS_PROXY environment variables\n3. Check proxy settings in .npmrc\n4. If your network re-signs HTTPS certificates, point NODE_EXTRA_CA_CERTS at its root certificate",
   invalidId: 'Invalid id: {{id}}',
   outputPathRequired: 'Output path is required.',
   unsupportedFileType: 'Unsupported file type: {{fileType}}',

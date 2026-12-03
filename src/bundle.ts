@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 CLI 参数/应用选择、Metro/Hermes bundle runner、PPK packer、版本 API 与本地构建工具
- * [OUTPUT]: 对外提供 bundleCommands 及标准化 bundle 选项/发布编排，并传递 Hermes 校验元数据
+ * [OUTPUT]: 对外提供 bundleCommands 及保留宿主入口、Hermes 三态的 bundle 选项/发布编排，并传递 Hermes 校验元数据
  * [POS]: CLI bundle 领域入口，串联打包、源码映射、Hermes base、应用绑定和版本发布，不实现底层压缩与网络协议
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -35,7 +35,7 @@ import { versionCommands } from './versions';
 
 type NormalizedBundleOptions = {
   bundleName: string;
-  entryFile: string;
+  entryFile?: string;
   intermediaDir: string;
   output: string;
   dev: string;
@@ -43,7 +43,7 @@ type NormalizedBundleOptions = {
   taro: boolean;
   expo: boolean;
   rncli: boolean;
-  hermes: boolean;
+  hermes?: boolean;
   hermesBase: string;
   verifyHermesBase: boolean;
   resetCache: boolean;
@@ -116,7 +116,9 @@ export function normalizeBundleOptions(
       platform === 'harmony'
         ? 'bundle.harmony.js'
         : getStringOption(translatedOptions, 'bundleName', 'index.bundlejs'),
-    entryFile: getStringOption(translatedOptions, 'entryFile', 'index.js'),
+    entryFile:
+      getOptionalStringOption(translatedOptions, 'entryFile') ??
+      (platform === 'harmony' ? undefined : 'index.js'),
     intermediaDir: getStringOption(
       translatedOptions,
       'intermediaDir',
@@ -139,7 +141,10 @@ export function normalizeBundleOptions(
     taro: getBooleanOption(translatedOptions, 'taro', false),
     expo: getBooleanOption(translatedOptions, 'expo', false),
     rncli: getBooleanOption(translatedOptions, 'rncli', false),
-    hermes: getBooleanOption(translatedOptions, 'hermes', false),
+    hermes:
+      'hermes' in translatedOptions
+        ? getBooleanOption(translatedOptions, 'hermes')
+        : undefined,
     hermesBase: getStringOption(translatedOptions, 'hermesBase', 'auto'),
     verifyHermesBase: getBooleanOption(
       translatedOptions,

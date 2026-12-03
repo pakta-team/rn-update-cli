@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Bun 测试运行时与 ../src/bundle、../src/utils/constants
- * [OUTPUT]: 验证 bundle 参数归一化
- * [POS]: tests 的行为回归边界，通过隔离夹具约束对应生产模块
+ * [INPUT]: 依赖 Bun 测试运行时和对应 CLI 入口。
+ * [OUTPUT]: 验证 bundle 选项、Harmony 默认 Hermes 与显式关闭。
+ * [POS]: CLI 回归测试；不连接发布服务。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { describe, expect, test } from 'bun:test';
@@ -9,6 +9,19 @@ import { bundleCommands, normalizeBundleOptions } from '../src/bundle';
 import { tempDir } from '../src/utils/constants';
 
 describe('normalizeBundleOptions', () => {
+  test('hermes stays unset unless given, so harmony can default it on', () => {
+    expect(normalizeBundleOptions({}, 'harmony').hermes).toBeUndefined();
+    expect(normalizeBundleOptions({ hermes: true }, 'harmony').hermes).toBe(
+      true,
+    );
+    // --no-hermes: cli-arguments keeps the key with an undefined value
+    expect(
+      normalizeBundleOptions({ hermes: undefined }, 'harmony').hermes,
+    ).toBe(false);
+    expect(normalizeBundleOptions({ hermes: false }, 'harmony').hermes).toBe(
+      false,
+    );
+  });
   test('applies defaults for android', () => {
     const normalized = normalizeBundleOptions({}, 'android');
     expect(normalized.bundleName).toBe('index.bundlejs');
